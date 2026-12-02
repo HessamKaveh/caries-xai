@@ -22,3 +22,4 @@ $PY train_yolo.py --labels yolo4 --epochs "$EPOCHS";                stage yolo4_
 $PY eval_detection.py --weights ../weights/yolo9_yolo11n-seg_1024.pt ../weights/yolo4_yolo11n-seg_1024.pt; stage eval_det_done
 $PY visualize_detection.py;                                         stage viz_done
 $PY analysis.py;                                                    stage ALL_DONE
+$PY crop_boxes.py && $PY lesion_tool.py && $PY evidence_pilot.py;  stage evidence_done

@@ -1,0 +1,146 @@
+{
+  "setup": {
+    "classifier": "resnet50",
+    "tool": "yolo4 YOLO11n-seg, caries masks on the whole photo",
+    "clinician_review_rate": 0.3,
+    "temperature": 1.9172082545179678,
+    "n_val_crops": 927,
+    "n_test_crops": 1780,
+    "n_test_patients": 57,
+    "bootstrap": 2000
+  },
+  "AUROC": {
+    "score_only": 0.9193006385212468,
+    "tool_only": 0.8688320740753489,
+    "fused": 0.9313926704874675
+  },
+  "Q1_error_detection": {
+    "gain_from_disagreement_CI95": [
+      0.027870743904727376,
+      0.09596949428286564
+    ],
+    "n_test_errors": 282,
+    "AUROC_confidence_only": 0.7694550180382355,
+    "AUROC_disagreement_only": 0.7450489541611036,
+    "AUROC_confidence_plus_disagreement": 0.8335167930763477
+  },
+  "Q2_no_tool": {
+    "error_automated": 0.07865168539325842,
+    "missed_caries": 0.03608247422680412,
+    "false_alarms": 0.0642737896494157,
+    "tool_calls": 0.0
+  },
+  "Q2_always_call": {
+    "error_automated": 0.05457463884430177,
+    "missed_caries": 0.07216494845360824,
+    "false_alarms": 0.021702838063439065,
+    "tool_calls": 1.0
+  },
+  "Q2_always_call_cost_aware": {
+    "error_automated": 0.05377207062600321,
+    "missed_caries": 0.06701030927835051,
+    "false_alarms": 0.02337228714524207,
+    "tool_calls": 1.0,
+    "logit_shift_fitted_on_val": 0.1
+  },
+  "Q2_bootstrap_CI95_missed_caries": {
+    "none": [
+      0.01798507301942877,
+      0.06495857233906947
+    ],
+    "all": [
+      0.046573873132280674,
+      0.10896774775943827
+    ],
+    "all_cost_aware": [
+      0.042717038337917096,
+      0.10253942415687692
+    ],
+    "all_minus_none": [
+      0.013065610859728502,
+      0.058941569023046446
+    ],
+    "cost_aware_minus_none": [
+      0.008546643913538123,
+      0.05383031218019515
+    ]
+  },
+  "Q2_voi_budget_recovering_90pct_of_gain": 1.0,
+  "Q2_voi_at_that_budget": {
+    "policy": "voi",
+    "budget": 1.0,
+    "error_automated": 0.05457463884430177,
+    "missed_caries": 0.07216494845360824,
+    "false_alarms": 0.021702838063439065,
+    "tool_calls": 1.0
+  },
+  "Q2_bootstrap_CI95_error_automated": {
+    "none": [
+      0.06063149566017692,
+      0.09714821558987732
+    ],
+    "all": [
+      0.03908608368940622,
+      0.07220731831919712
+    ],
+    "voi": [
+      0.03908608368940622,
+      0.07220731831919712
+    ],
+    "all_minus_none": [
+      -0.04179864246848319,
+      -0.006270086083213795
+    ],
+    "voi_minus_none": [
+      -0.04179864246848319,
+      -0.006270086083213795
+    ]
+  },
+  "voi_table_val": {
+    "logit_bin_edges": [
+      -Infinity,
+      -3.3764915651417207,
+      -2.6955698671865727,
+      -1.986531088119883,
+      -1.4339698327092893,
+      -0.5083482181465154,
+      0.3069954526916967,
+      1.1267196846818903,
+      1.9643226504607698,
+      3.3406321222053634,
+      Infinity
+    ],
+    "expected_error_drop": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.010869565217391304,
+      0.20430107526881722,
+      0.11827956989247312,
+      -0.021739130434782608,
+      -0.010752688172043012,
+      0.0
+    ]
+  },
+  "by_crop_kind": [
+    {
+      "kind": "hard_neg",
+      "n": 666,
+      "error_score_only": 0.16366366366366367,
+      "error_fused": 0.09309309309309309
+    },
+    {
+      "kind": "pos",
+      "n": 582,
+      "error_score_only": 0.14604810996563575,
+      "error_fused": 0.23195876288659795
+    },
+    {
+      "kind": "rand_neg",
+      "n": 532,
+      "error_score_only": 0.16541353383458646,
+      "error_fused": 0.08646616541353383
+    }
+  ]
+}

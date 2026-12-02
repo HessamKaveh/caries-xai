@@ -10,7 +10,8 @@ An end-to-end, reproducible study of caries detection on intraoral photographs. 
 * **two detectors** (9-class and clinically unified 4-class YOLO11-seg),
 * **two screening CNNs** (ResNet-50 and EfficientNet-B0),
 * a **quantitative explainability audit**, in which saliency maps are scored against expert lesion masks, against trivial baselines and by perturbation faithfulness,
-* **calibration, selective prediction, demographic subgroup analysis and a measured data-leakage experiment.**
+* **calibration, selective prediction, demographic subgroup analysis and a measured data-leakage experiment,**
+* an **evidence-acquisition pilot**: when should a screening model call a second tool (the lesion segmenter) before a case is automated or referred?
 
 The motivation, research questions and design choices are in [docs/PROJECT.md](docs/PROJECT.md).
 
@@ -31,6 +32,7 @@ All numbers come from a held-out test set of **57 patients (266 photos)** who we
 | 4 | **Which explanations can be trusted?** | **Integrated Gradients** gives the best agreement with expert masks (pointing game **71 %**, pixel AUROC 0.87) and the best faithfulness (lowest deletion AUC). Grad-CAM, the de facto standard in dental AI papers, is mid-pack (55 %). All four methods clearly beat a centre-prior baseline (24 %) and random maps (5 %). |
 | 5 | **Can uncertain cases be referred to a dentist?** | Yes. Automating only the 70 % most confident crops cuts the error rate from **15.8 % to 7.9 %** (ResNet-50). Temperature scaling did **not** improve ECE on the test set (0.090 to 0.093). The miscalibration is not a simple global over-confidence. |
 | 6 | **Is performance equal across groups?** | The crop classifiers are consistent across sex and age bands (AUROC 0.91 to 0.93, overlapping CIs). The image-level detector score is weaker for patients **under 30** (AUROC 0.67 to 0.74 vs 0.87 for 30 to 44). This is a small subgroup (n = 82 photos) and is flagged for further study. |
+| 7 | **When is a second tool worth calling?** | Disagreement between the screening score and the lesion segmenter flags the screening model's errors better than its confidence alone (error-detection AUROC **0.77 to 0.83**, gain CI [+0.03, +0.10]). Calling the segmenter on every crop cuts error on automated crops from **7.9 % to 5.5 %** at the same 30 % referral rate, but **doubles missed caries (3.6 % to 7.2 %)**. A shift fitted on 31 validation patients to prevent this did not transfer to the test patients. See [section 5](#5-when-is-a-second-tool-worth-calling-evidence-acquisition-pilot). |
 
 ---
 
@@ -147,6 +149,43 @@ All patient-bootstrap CIs overlap; see `results/final_metrics.json` for CIs and 
 
 ---
 
+## 5. When is a second tool worth calling? (evidence-acquisition pilot)
+
+Finding 5 shows that referring the least confident 30 % of crops halves the error on the rest. That leaves a question: among the uncertain cases, which could **another source of evidence** resolve, and which should go straight to a dentist? This section is a first, deliberately simple test of that question, framed as a single decision by an agent with one extra tool.
+
+**Setup.** For every crop the agent has the temperature-scaled ResNet-50 screening score. Before deciding, it may call the **lesion segmentation tool**: the unified 4-class YOLO11n-seg model run on the whole photo, summarised inside the crop window as the highest caries-mask confidence and the fraction of the window it covers. A fusion model (logistic regression on score + tool output) gives the probability used after a call. Then 30 % of crops are referred to a clinician by lowest final confidence and the rest are automated. Crop windows were recovered by replaying `make_crops.py` with its seed (`src/crop_boxes.py`; 200 replayed crops match the saved ones to within JPEG noise, mean absolute pixel difference 0.9). **Everything fitted (temperature, fusion model, value-of-information table, cost shift) uses only the 31 validation patients**; all numbers below are on the 57 held-out test patients (1,780 crops), with 95 % patient-level cluster bootstrap CIs (2,000 resamples).
+
+**Q1. Does score-mask disagreement flag errors?** Yes. The screening model makes 282 errors on test crops at threshold 0.5.
+
+| Signal used to flag the screening model's errors | AUROC |
+|---|---|
+| Screening confidence alone | 0.769 |
+| Score-mask disagreement alone | 0.745 |
+| Confidence + disagreement (fitted on val) | **0.834** (gain CI [+0.028, +0.096]) |
+
+**Q2. What does calling the tool buy at a fixed 30 % referral rate?**
+
+| Policy | Tool calls | Error on automated crops | Caries automated as healthy* | Healthy automated as caries* |
+|---|---|---|---|---|
+| No tool (confidence referral only, finding 5) | 0 % | 7.9 % [6.1, 9.7] | 3.6 % [1.8, 6.5] | 6.4 % |
+| Always call the tool | 100 % | **5.5 %** [3.9, 7.2] | **7.2 %** [4.7, 10.9] | 2.2 % |
+| Always call, cost-aware shift fitted on val | 100 % | 5.4 % | 6.7 % [4.3, 10.3] | 2.3 % |
+
+\*As a fraction of all caries (resp. all caries-free) test crops. Paired differences vs. no tool: error on automated crops −2.4 points [−4.2, −0.6]; missed caries +3.6 points [+1.3, +5.9].
+
+![Evidence budget](results/figures/evidence_budget.png)
+*Tool budget curves on the test patients. The tool is called on the crops ranked highest by either a one-step value-of-information estimate fitted on validation data, or plain screening uncertainty.*
+
+What this shows:
+
+* **The extra evidence lowers the overall error, but in the wrong currency.** The segmenter removes false alarms on fillings, crowns and healthy tissue (error on hard negatives 16.4 % → 9.3 %), yet it misses small lesions (detector caries recall is only 0.26 to 0.38, section 2), so error on caries crops rises from 14.6 % to 23.2 %. Whether the tool helps therefore depends on the clinical cost of a missed lesion versus an unnecessary review, which has to be set by clinicians, not by accuracy.
+* **A cost constraint fitted on 31 validation patients does not transfer.** Shifting the fused decision until validation missed caries matched the no-tool policy left test missed caries at 6.7 %. This mirrors finding 5, where temperature scaling also failed to transfer.
+* **A one-step value-of-information gate does not beat simple uncertainty.** On validation, the expected gain from the tool is concentrated in two score bins near the decision boundary, but on test patients neither gate recovers most of the always-call gain below a 50 % tool budget. Deciding when the tool is worth its cost needs more than the screening score.
+
+These are the open questions behind a learned evidence-acquisition policy: costs set by clinicians, more than one tool or source of history, and evaluation on held-out sites. The pilot is in `src/evidence_pilot.py`; all numbers are in [`results/evidence/evidence_pilot.json`](results/evidence/evidence_pilot.json).
+
+---
+
 ## Reproduce
 
 ```bash
@@ -173,6 +212,7 @@ The pipeline is **resumable**. Each stage skips itself if its outputs exist, YOL
 | Detector evaluation | `src/eval_detection.py` | `results/det_*` |
 | Detection figure | `src/visualize_detection.py` | `results/figures/detection_examples.png` |
 | Calibration, selective, subgroups, CIs | `src/analysis.py` | `results/final_metrics.json`, figures |
+| Crop windows, lesion tool, evidence pilot | `src/crop_boxes.py`, `src/lesion_tool.py`, `src/evidence_pilot.py` | `results/evidence/`, `results/figures/evidence_budget.png` |
 
 Trained weights are attached to the [GitHub release](../../releases).
 
@@ -184,6 +224,7 @@ src/                   pipeline (one script per stage, shared helpers in common.
 scripts/run_all.sh     resumable end-to-end runner
 results/               every number and figure reported above
   final_metrics.json   all metrics incl. CIs and subgroups
+  evidence/            evidence-acquisition pilot (crop windows, tool outputs, budget curves)
   figures/             PNG figures
   training/            YOLO training curves
 ```
@@ -194,6 +235,7 @@ results/               every number and figure reported above
 * The crop task is easier than real screening, because crops are sampled around annotations. The detector's whole-photo AUROC (0.83) is the more realistic screening estimate.
 * Caries classes 4 and 6 are too rare to evaluate reliably. Detector subgroup estimates (for example age < 30) rest on small numbers.
 * Each model was trained once (seed 0). Run-to-run variance is not reported apart from the bootstrap over patients.
+* The evidence-acquisition pilot has one tool, one decision and no clinical history (AlphaDent records only sex and age). The fusion model and cost shift are fitted on 31 validation patients, which is small; the pilot is a feasibility test, not a learned policy.
 * This is research code, **not a medical device**.
 
 ## Citation
